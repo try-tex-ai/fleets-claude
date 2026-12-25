@@ -27,6 +27,18 @@ apt=(apt-get -qq -o Dir::State::lists="$new/lists" -o Dir::Cache="$new/cache"
 "${apt[@]}" install -y --no-install-recommends --download-only chromium-headless-shell fonts-dejavu-core > /dev/null
 for deb in "$new"/cache/archives/*.deb; do dpkg-deb -x "$deb" "$new/root"; done
 
+# The font is not where the system looks either. FONTCONFIG_SYSROOT would find
+# it only on a machine that has fonts of its own in the same folder.
+cat > "$new/fonts.conf" <<FONTS
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <dir>$at/root/usr/share/fonts</dir>
+  <include ignore_missing="yes">$at/root/etc/fonts/conf.d</include>
+  <cachedir>$at/font-cache</cachedir>
+</fontconfig>
+FONTS
+
 # The libraries are not where the system looks, so the command says where.
 libs=$(cd "$new/root" && find . -name '*.so*' -not -path './usr/lib/chromium/*' -printf '%h\n' | sort -u | sed 's|^\.||')
 {
@@ -34,7 +46,8 @@ libs=$(cd "$new/root" && find . -name '*.so*' -not -path './usr/lib/chromium/*' 
   echo "root='$at/root'"
   printf 'LD_LIBRARY_PATH='
   while read -r dir; do printf '$root%s:' "$dir"; done <<<"$libs"
-  printf '\nexport LD_LIBRARY_PATH FONTCONFIG_SYSROOT="$root"\n'
+  printf '\nexport LD_LIBRARY_PATH\n'
+  echo "export FONTCONFIG_FILE='$at/fonts.conf'"
   echo 'exec "$root/usr/lib/chromium/chromium-headless-shell" "$@"'
 } > "$new/chrome"
 chmod +x "$new/chrome"
